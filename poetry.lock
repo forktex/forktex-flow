@@ -1196,14 +1196,14 @@ files = [
 
 [[package]]
 name = "forktex"
-version = "1.0.0"
+version = "1.1.0"
 description = "The shared Python substrate for ForkTex services — logging, errors, types, and one facade per piece of infrastructure."
 optional = false
 python-versions = "<4.0,>=3.14"
 groups = ["main"]
 files = [
-    {file = "forktex-1.0.0-py3-none-any.whl", hash = "sha256:43d1b4a329457b13d18bca5f90120b74b1a21d155b3f44295f704e366cf85da5"},
-    {file = "forktex-1.0.0.tar.gz", hash = "sha256:70724f742cdf79ba8f44e7fca844982e31344be2e709575e2573fe426514de5f"},
+    {file = "forktex-1.1.0-py3-none-any.whl", hash = "sha256:1a07fef0ee1ca31edf4c80f05fe0b76c28099605812dc8417ba7a72948e32f3d"},
+    {file = "forktex-1.1.0.tar.gz", hash = "sha256:a3ea9be0b0720bfd09961705f136edd012b9cd48b76077f6523b08a02ff0c18f"},
 ]
 
 [package.dependencies]
