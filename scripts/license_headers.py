@@ -14,7 +14,6 @@ Usage:
 """
 
 import os
-import re
 import sys
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -121,10 +120,7 @@ def has_any_header(content: str) -> bool:
     head = "\n".join(content.split("\n")[:HEADER_SEARCH_LINES])
     if SENTINEL not in head:
         return False
-    for marker in [END_MARKER]:
-        if marker in head:
-            return True
-    return False
+    return END_MARKER in head
 
 
 # ── Strip logic ──────────────────────────────────────────────────────────────
@@ -133,7 +129,7 @@ def has_any_header(content: str) -> bool:
 def strip_header(filepath: str) -> bool:
     """Remove the license header from a file. Returns True if modified."""
     try:
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             content = f.read()
     except UnicodeDecodeError, PermissionError:
         return False
@@ -153,10 +149,8 @@ def strip_header(filepath: str) -> bool:
     if lines and lines[0].startswith("#!"):
         shebang = lines[0]
         search_lines = lines[1:]
-        offset = 1
     else:
         search_lines = lines
-        offset = 0
 
     # Find the first line with SENTINEL
     for i, line in enumerate(search_lines):
@@ -237,7 +231,7 @@ def add_header(filepath: str) -> bool:
     """Add the license header to a file. Returns True if modified."""
     ext = os.path.splitext(filepath)[1]
     try:
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             content = f.read()
     except UnicodeDecodeError, PermissionError:
         return False
@@ -281,7 +275,7 @@ def collect_files(root: str) -> list[str]:
 # ── CLI ──────────────────────────────────────────────────────────────────────
 
 
-def main():
+def main() -> None:
     commands = ("check", "fix", "strip")
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         print(f"Usage: python scripts/license_headers.py [{'/'.join(commands)}]")
@@ -308,7 +302,7 @@ def main():
         updated = 0
         for filepath in files:
             try:
-                with open(filepath, "r", encoding="utf-8") as f:
+                with open(filepath, encoding="utf-8") as f:
                     content = f.read()
             except UnicodeDecodeError, PermissionError:
                 continue
@@ -338,7 +332,7 @@ def main():
         outdated = []
         for filepath in files:
             try:
-                with open(filepath, "r", encoding="utf-8") as f:
+                with open(filepath, encoding="utf-8") as f:
                     content = f.read()
             except UnicodeDecodeError, PermissionError:
                 continue
@@ -360,7 +354,7 @@ def main():
                 print(f"\n  Outdated header ({len(outdated)}):")
                 for f in outdated:
                     print(f"    {os.path.relpath(f, root)}")
-            print(f"\n  Run 'make license-fix' to fix automatically.")
+            print("\n  Run 'fsd tidy' to fix automatically.")
             sys.exit(1)
         else:
             print(f"  All {len(files)} source files have current license headers.")

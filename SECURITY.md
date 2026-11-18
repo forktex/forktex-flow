@@ -42,8 +42,8 @@ to the Postgres database you give it. The security-relevant surface:
   instances apart, but every query a consumer exposes must filter by the caller's
   namespace.
 - **Transport security.** Use a TLS-enabled database URL.
-- **Dependency currency.** `make audit` runs `pip-audit` against the resolved
-  environment and is part of `make ci`.
+- **Dependency currency.** `fsd audit` runs `pip-audit` against the resolved
+  environment and is part of the gate, as `fsd security`.
 
 ## Licensing
 

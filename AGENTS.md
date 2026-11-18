@@ -11,5 +11,6 @@ For working on the library: [`docs/development.md`](docs/development.md), the
 architecture, layout, commands and conventions. Read it before changing
 anything.
 
-`make ci` is the gate. It needs Docker, and should run alone. Publishing is
-manual: a person runs `make publish`.
+The gate is `fsd assurance`, `fsd security` and `fsd documentation`, bound in
+[`fsd.toml`](fsd.toml); the tests need Docker. Publishing is manual: a person
+runs `fsd tag`, then `fsd publish`.

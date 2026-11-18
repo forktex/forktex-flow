@@ -21,36 +21,40 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-name: CI
+from __future__ import annotations
 
-on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
+import shutil
+import sys
+from pathlib import Path
 
-jobs:
-  ci:
-    name: CI gate (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.14"]
+ROOT = Path(__file__).resolve().parent.parent
+PRODUCED = [
+    "dist",
+    "build",
+    "htmlcov",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".coverage",
+    "fsd-report.json",
+    "fsd-report.md",
+]
 
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Install poetry
-        run: pipx install 'poetry>=2.0,<3.0'
+def remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-          cache: "poetry"
 
-      - name: Install dependencies
-        run: poetry install --with dev
+def main(names: list[str]) -> int:
+    for name in names or PRODUCED:
+        remove(ROOT / name)
+    for cache in ROOT.rglob("__pycache__"):
+        if ".venv" not in cache.parts:
+            remove(cache)
+    return 0
 
-      - name: Run pre-merge gate (make ci)
-        run: poetry run make ci
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

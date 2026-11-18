@@ -72,13 +72,22 @@ Imports run one way: `domain → persist → read → runtime → flow`.
 
 ## Commands
 
+Every command is bound in [`fsd.toml`](../fsd.toml) and run by `fsd`
+([forktex-fsd](https://github.com/forktex/forktex-fsd)), installed once with
+`pipx install forktex-fsd` or `uv tool install forktex-fsd`:
+
 ```bash
-make install   # poetry install --with dev
-make test      # pytest with the coverage floor; needs Docker
-make ci        # the full gate: lock, format, lint, licence headers, types, audit, tests, build, wheel smoke
+fsd setup           # poetry install --with dev
+fsd                 # every atom, its binding and compliance
+fsd assurance       # format, lint, types, tests at the coverage floor (needs Docker), licence headers
+fsd security        # lock check and dependency audit
+fsd documentation   # the manual's files exist
+fsd build           # wheel + sdist, twine check, a workflow run from the installed wheel (needs Docker)
+fsd tidy            # rewrite formatting, fixable lint and licence headers
+fsd test -k step    # one atom; what follows goes to pytest
 ```
 
-Run `make ci` on its own, since a concurrent run races over `dist/`.
+Run `fsd build` on its own, since a concurrent run races over `dist/`.
 
 ## Conventions
 
@@ -107,8 +116,11 @@ Publishing is manual.
 
 1. Bump `version` in `pyproject.toml` and add a dated section to
    `CHANGELOG.md`, one line per change.
-2. Run `make ci`. It builds `dist/`, installs the wheel into a clean venv, runs a
-   workflow from it, and checks that the version, CHANGELOG and `dist/` agree.
-3. Run `make publish-test` and try the TestPyPI install, then `make publish`. A
-   version can never be uploaded twice.
-4. Tag it with `git tag vX.Y.Z`.
+2. Run the gate and `fsd build`, which installs the wheel into a clean venv and
+   runs a workflow from it; then commit and push.
+3. `fsd tag`: once every other release check passes, it tags `HEAD`
+   `v<version>` and pushes the tag. Run again, it changes nothing.
+4. `fsd rehearse` uploads to TestPyPI if you want to try the install first, then
+   `fsd publish`. Both refuse a dirty tree, an untagged `HEAD`, an undated
+   changelog section or stale artefacts in `dist/`. A version can never be
+   uploaded twice.

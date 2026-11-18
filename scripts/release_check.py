@@ -21,15 +21,11 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-"""Version, CHANGELOG, dist/ and (optionally) the git tag agree before a publish.
-
-python scripts/release_check.py            # version vs CHANGELOG and dist/
-python scripts/release_check.py v1.0.0     # ...and vs the git tag
-"""
 
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -37,13 +33,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _declared_version() -> str:
+def _project() -> dict[str, str]:
     with (ROOT / "pyproject.toml").open("rb") as handle:
-        return str(tomllib.load(handle)["project"]["version"])
+        return tomllib.load(handle)["project"]
+
+
+def _declared_version() -> str:
+    return str(_project()["version"])
 
 
 def _changelog_sections(text: str) -> dict[str, str]:
-    """Map each ``## [name]`` heading to the body under it."""
     sections: dict[str, str] = {}
     current: str | None = None
     for line in text.split("\n"):
@@ -57,38 +56,54 @@ def _changelog_sections(text: str) -> dict[str, str]:
 
 
 def _dist_problems(version: str) -> list[str]:
-    """dist/ holds exactly this version's artefacts, and nothing else."""
     dist = ROOT / "dist"
     if not dist.is_dir():
-        return ["dist/ does not exist — run `make build`"]
+        return ["dist/ does not exist — run `fsd build`"]
 
     artefacts = sorted(p.name for p in dist.iterdir() if p.suffix in {".whl", ".gz"})
     if not artefacts:
-        return ["dist/ is empty — run `make build`"]
+        return ["dist/ is empty — run `fsd build`"]
 
-    stem = f"{version}"
-    stale = [name for name in artefacts if f"-{stem}-" not in name and f"-{stem}." not in name]
+    stale = [name for name in artefacts if f"-{version}-" not in name and f"-{version}." not in name]
     if stale:
         return [
             f"dist/ holds artefacts that are not version {version}: {', '.join(stale)}. "
-            "Run `make build` — publishing uploads dist/ as it stands."
+            "Run `fsd build` — publishing uploads dist/ as it stands."
         ]
     return []
 
 
-def check(tag: str | None) -> list[str]:
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False).stdout.strip()
+
+
+def _tagged(version: str) -> bool:
+    return f"v{version}" in _git("tag", "--points-at", "HEAD").split()
+
+
+def _git_problems(version: str, *, tagged: bool) -> list[str]:
+    # What is uploaded must be what is committed and tagged: a release built from a
+    # dirty tree cannot be rebuilt from the repository afterwards.
+    problems: list[str] = []
+    if _git("status", "--porcelain"):
+        problems.append("the working tree has uncommitted changes — commit them before publishing")
+    if tagged and not _tagged(version):
+        problems.append(f"HEAD is not tagged v{version} — run `fsd tag`")
+    if not tagged and not _tagged(version) and _git("tag", "--list", f"v{version}"):
+        problems.append(f"v{version} already tags another commit — raise the version")
+    return problems
+
+
+def check(*, tagged: bool = True) -> list[str]:
     version = _declared_version()
     problems: list[str] = []
-
-    if tag is not None:
-        expected = tag.removeprefix("refs/tags/").removeprefix("v")
-        if expected != version:
-            problems.append(f"tag {expected!r} does not match pyproject version {version!r}")
-
-    sections = _changelog_sections((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    sections = _changelog_sections(changelog)
 
     if version not in sections:
         problems.append(f"CHANGELOG.md has no '## [{version}]' section")
+    elif not re.search(rf"^## \[{re.escape(version)}\] [—-] \d{{4}}-\d{{2}}-\d{{2}}$", changelog, re.M):
+        problems.append(f"CHANGELOG.md's '## [{version}]' heading carries no date (YYYY-MM-DD)")
 
     unreleased = sections.get("Unreleased", "").strip()
     if unreleased:
@@ -99,21 +114,41 @@ def check(tag: str | None) -> list[str]:
         )
 
     problems.extend(_dist_problems(version))
+    problems.extend(_git_problems(version, tagged=tagged))
 
     return problems
 
 
-def main() -> int:
-    tag = sys.argv[1] if len(sys.argv) > 1 else None
-    problems = check(tag)
-    if problems:
-        print("release-check FAILED:")
-        for problem in problems:
-            print(f"  - {problem}")
-        return 1
-    print(f"release-check OK: {_declared_version()} is declared, dated, described and built.")
+def _report(problems: list[str]) -> int:
+    print("release-check FAILED:")
+    for problem in problems:
+        print(f"  - {problem}")
+    return 1
+
+
+def tag() -> int:
+    version = _declared_version()
+    if problems := check(tagged=False):
+        return _report(problems)
+    name = f"v{version}"
+    if not _tagged(version):
+        subprocess.run(["git", "tag", "-a", name, "-m", f"{_project()['name']} {version}"], cwd=ROOT, check=True)
+    pushed = subprocess.run(["git", "push", "origin", name], cwd=ROOT, check=False).returncode
+    if pushed:
+        print(f"tagged {name} locally; pushing it failed — run `git push origin {name}`")
+        return pushed
+    print(f"tagged and pushed {name}: `fsd publish` uploads it")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if argv == ["tag"]:
+        return tag()
+    if problems := check():
+        return _report(problems)
+    print(f"release-check OK: {_declared_version()} is declared, dated, described, built and tagged.")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))
