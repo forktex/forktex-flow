@@ -23,7 +23,7 @@
 
 [project]
 name = "forktex-flow"
-version = "1.0.1"
+version = "1.1.0"
 description = "Postgres-native durable workflows: BPMN-aligned process definitions, pipelines and schedules, built on the forktex substrate."
 authors = [
     {name = "FORKTEX",email = "info@forktex.com"}

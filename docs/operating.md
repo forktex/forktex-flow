@@ -111,18 +111,46 @@ element visited; neither is pruned for you.
 
 ## Operator actions
 
-### Arm or disarm a schedule
+### Turn a schedule on or off
 
-`enabled=` is read only when the row is first
-written; afterwards the flag lives only in the database.
+The declaration is the schedule. Every deploy writes a pipeline's `cron=` and
+`enabled=` to its row, so a schedule is switched by changing the code (or the
+configuration it reads) and deploying:
 
-```sql
-SELECT namespace, key, cron, enabled, last_fired_at, next_fire_at
-  FROM forktex_flow.schedule ORDER BY key;
-
-UPDATE forktex_flow.schedule SET enabled = true
- WHERE namespace = 'default' AND key = 'billing.close_day';
+```python
+flow.pipeline("billing.close_day", cron="0 22 * * *",
+              enabled=settings.close_day_enabled, steps=[close_day])
 ```
+
+- Turning a schedule on counts its next fire time from now: it does not fire
+  for a time it missed while it was off.
+- Turning it off stops new instances; any already started run on.
+- A changed `cron=` moves the next fire time, unless a fire is already due:
+  that one is kept, so a deploy never swallows a run.
+- Dropping `cron=` removes the schedule.
+- Every process that declares the key writes its declaration when it starts,
+  and the last to start wins. Declare the pipeline identically everywhere: a
+  web process declaring it without `cron=` (only to `start()` it) removes the
+  schedule a worker declared. Two versions side by side (blue/green) disagree
+  until the old one is gone, so change an `enabled=` in the release that should
+  switch it.
+
+A routine that destroys or charges something should read `enabled=` from
+per-environment configuration that defaults to off, so a local stack or a new
+environment does not start it just by running.
+
+To see what is stored, and to remove the schedule of a pipeline no code
+declares any more:
+
+```python
+for schedule in await flow.schedules():
+    print(schedule.key, schedule.cron, schedule.enabled, schedule.next_fire_at)
+
+await flow.unschedule("billing.legacy_export")
+```
+
+`unschedule()` refuses (`ConflictError`) a key its own `Flow` declares with a
+cron: remove `cron=` from the code instead.
 
 ### Prune history
 
@@ -154,7 +182,7 @@ DROP SCHEMA forktex_flow CASCADE;
 | `instance` | One execution of one version: status, input, variables, metadata, parent link. |
 | `element_run` | One element of one instance; a row with a `task_type` is a job. |
 | `instance_event` | Append-only progress log, tailable by `id`. |
-| `schedule` | Cron state per `(namespace, key)`: expression, `enabled`, `next_fire_at`. |
+| `schedule` | Cron state per key: expression, `enabled`, `next_fire_at`. Written by every deploy; read it with `flow.schedules()`. |
 | `schema_version` | Applied migrations. |
 
 The schema name is the only thing separating two Flows sharing a database.

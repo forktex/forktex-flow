@@ -59,6 +59,14 @@ class DefinitionInfo(BaseWireValueObject):
     created_at: datetime
 
 
+class ScheduleInfo(BaseWireValueObject):
+    key: str
+    cron: str
+    enabled: bool
+    last_fired_at: datetime | None
+    next_fire_at: datetime
+
+
 class InstanceEventInfo(BaseWireValueObject):
     """One entry of an instance's history: the engine's own (``element_started``, ``instance_completed``, …) or
     one a handler emitted.
@@ -139,5 +147,6 @@ __all__ = [
     "InstanceStatus",
     "InstanceSummary",
     "Job",
+    "ScheduleInfo",
     "TriggeredBy",
 ]

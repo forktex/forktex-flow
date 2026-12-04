@@ -5,6 +5,16 @@ All notable changes to `forktex-flow` are documented here. This project follows
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-04
+
+- **Breaking for schedules switched by hand: a pipeline's `enabled=` now switches its schedule on every deploy**, as `cron=` already did. It used to be read only when the schedule row was first written, so a schedule declared `enabled=False` could be running, or one declared `enabled=True` stopped, with nothing in the code saying so. **Before upgrading, make each `enabled=` say what should run in that environment**: a schedule switched on by hand and declared `enabled=False` is switched off by the first deploy on 1.1.
+- Turning a schedule on counts its next fire time from now, so it does not fire for a time it missed while off.
+- A changed `cron=` moves the next fire time; it used to keep the one computed from the old expression, so a yearly schedule changed to every five minutes stayed silent until the year turned. A fire already due is kept.
+- Dropping `cron=` from a pipeline removes its schedule; it used to keep firing.
+- `await flow.schedules()` reads schedules as the new `ScheduleInfo`, and `await flow.unschedule(key)` removes the schedule of a pipeline no code declares any more. Nothing about schedules needs SQL against the `forktex_flow` schema.
+- Every process declaring a pipeline writes its schedule when it starts, the last to start winning: declare it identically everywhere, since a declaration without `cron=` removes the schedule.
+- A schedule row left by 1.0 with a next fire time computed from an older cron is corrected by the first deploy on 1.1.
+
 ## [1.0.1] — 2026-11-18
 
 No module changed; the package's code is the same as 1.0.0.

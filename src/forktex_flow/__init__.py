@@ -50,6 +50,7 @@ from forktex_flow.domain.types import (
     InstanceInfo,
     InstanceStatus,
     InstanceSummary,
+    ScheduleInfo,
 )
 from forktex_flow.errors import FlowClosed, FlowError, StateNotSerialisable, WorkflowCancelled, WorkflowFailed
 from forktex_flow.extension import FlowExtension
@@ -84,6 +85,7 @@ __all__ = [
     "InstanceSummary",
     "ProcessModel",
     "RuntimeConfig",
+    "ScheduleInfo",
     "SequenceFlow",
     "ServiceTask",
     "StartEvent",

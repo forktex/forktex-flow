@@ -43,10 +43,11 @@ from forktex_flow.domain.config import RuntimeConfig
 from forktex_flow.domain.node import HandlerFn, StepSpec, check_handler
 from forktex_flow.domain.process import PRIVATE_SEPARATOR, ProcessModel
 from forktex_flow.domain.state import check_variables
-from forktex_flow.domain.types import DEFAULT_NAMESPACE, DefinitionInfo
+from forktex_flow.domain.types import DEFAULT_NAMESPACE, DefinitionInfo, ScheduleInfo
 from forktex_flow.errors import FlowClosed
 from forktex_flow.persist import definitions as _definitions
 from forktex_flow.persist import instances as _instances
+from forktex_flow.persist.mappers import to_schedule_info
 from forktex_flow.persist.migrations import apply_migrations
 from forktex_flow.persist.models import ElementRun
 from forktex_flow.persist.store import FlowStore
@@ -224,8 +225,8 @@ class Flow:
         """Declare start → each step → end, deployed into ``DEFAULT_NAMESPACE``. A step is a function, a shared
         handler's task type, or ``step(...)`` of either. ``state`` is a pydantic model (validated at ``start()``,
         handed to each step) or a ``TypedDict``; either may annotate reducers. ``cron`` schedules it, and
-        ``enabled=False`` declares that schedule disarmed. Raises ``BadRequestError`` or ``AlreadyExistsError``
-        naming what cannot be declared.
+        ``enabled`` switches that schedule on or off: every deploy writes both, and dropping ``cron`` removes the
+        schedule. Raises ``BadRequestError`` or ``AlreadyExistsError`` naming what cannot be declared.
         """
         self._registry.declare(*compile_pipeline(key, steps, state=state, cron=cron, enabled=enabled))
 
@@ -263,6 +264,30 @@ class Flow:
         if found is None:
             raise NotFoundError(f"workflow {key!r} is not deployed in namespace {namespace!r}")
         return found
+
+    # ── Schedules ────────────────────────────────────────────────────────
+
+    async def schedules(self) -> list[ScheduleInfo]:
+        """As stored, by key. Deploys nothing."""
+        self._refuse_if_closed()
+        async with self._store.transaction() as session:
+            return [to_schedule_info(row) for row in await _definitions.list_schedules(session, DEFAULT_NAMESPACE)]
+
+    async def unschedule(self, key: str) -> ScheduleInfo:
+        """Raises ``ConflictError`` while this ``Flow`` declares ``key`` with a cron, else ``NotFoundError`` when
+        there is no schedule.
+        """
+        self._refuse_if_closed()
+        declared = self._registry.definitions.get(key)
+        if declared is not None and declared.cron is not None:
+            raise ConflictError(f"workflow {key!r} is declared with cron={declared.cron!r}; remove it from the code")
+        async with self._store.transaction() as session:
+            row = await _definitions.delete_schedule(session, DEFAULT_NAMESPACE, key, schema=self.schema)
+            if row is None:
+                raise NotFoundError(f"workflow {key!r} has no schedule")
+            info = to_schedule_info(row)
+        logger.info("forktex_flow: schedule %s removed", key)
+        return info
 
     # ── Instances ────────────────────────────────────────────────────────
 
@@ -348,10 +373,9 @@ class Flow:
                 definition, _created = await _definitions.deploy(
                     session, declared.model, schema=self.schema, namespace=DEFAULT_NAMESPACE, source=source
                 )
-                if declared.cron is not None:
-                    await _definitions.upsert_schedule(
-                        session, DEFAULT_NAMESPACE, key, cron=declared.cron, enabled=declared.enabled, now=now
-                    )
+                await _definitions.sync_schedule(
+                    session, DEFAULT_NAMESPACE, key, cron=declared.cron, enabled=declared.enabled, now=now
+                )
                 self._deployed[key] = definition
 
     def _refuse_if_closed(self) -> None:

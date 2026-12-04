@@ -328,8 +328,25 @@ Cron is evaluated in UTC. However many processes run, each due time starts
 exactly one instance, with no variables; a scheduled pipeline's `state=` must
 accept that, and is refused when it is declared otherwise.
 
-To turn a schedule off without a deploy, see
-[Arm or disarm a schedule](operating.md#arm-or-disarm-a-schedule).
+`enabled=` switches the schedule on or off, and every deploy writes it, so the
+code always says what runs. Read it from configuration to differ per
+environment:
+
+```python
+# myapp/workflows.py, in register()
+flow.pipeline(
+    "reports.daily",
+    cron="0 6 * * *",
+    enabled=os.environ.get("REPORTS_ENABLED") == "1",
+    steps=[daily_report],
+)
+```
+
+See [Turn a schedule on or off](operating.md#turn-a-schedule-on-or-off).
+
+**Proven by** `tests/test_engine/test_schedules.py`: `test_a_due_time_starts_exactly_one_instance_however_many_processes_drive`,
+`test_a_disabled_schedule_does_not_fire`, `test_a_redeploy_writes_enabled_both_ways`,
+`test_turning_a_schedule_on_counts_from_now_not_from_a_time_it_missed`.
 
 ## Deploy definitions at runtime
 

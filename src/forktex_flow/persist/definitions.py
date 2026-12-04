@@ -31,7 +31,6 @@ from uuid import UUID
 import sqlalchemy as sa
 from croniter import croniter
 from forktex.database import advisory_key, xact_lock
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from forktex_flow.domain.types import DefinitionInfo
 from forktex_flow.persist.mappers import to_definition_info
@@ -42,7 +41,7 @@ if TYPE_CHECKING:
 
     from forktex_flow.domain.process import ProcessModel
 
-__all__ = ["by_id", "deploy", "find", "upsert_schedule"]
+__all__ = ["by_id", "delete_schedule", "deploy", "find", "list_schedules", "sync_schedule"]
 
 
 async def deploy(
@@ -92,17 +91,44 @@ async def by_id(session: AsyncSession, definition_id: UUID) -> DefinitionInfo | 
     return None if row is None else to_definition_info(row)
 
 
-async def upsert_schedule(
-    session: AsyncSession, namespace: str, key: str, *, cron: str, enabled: bool, now: datetime
+async def sync_schedule(
+    session: AsyncSession, namespace: str, key: str, *, cron: str | None, enabled: bool, now: datetime
 ) -> None:
-    await session.execute(
-        pg_insert(Schedule)
-        .values(
-            namespace=namespace,
-            key=key,
-            cron=cron,
-            enabled=enabled,
-            next_fire_at=croniter(cron, now).get_next(datetime),
+    # Callers hold the key's deploy lock, so nothing inserts or deletes the row between these statements.
+    row = await session.get(Schedule, (namespace, key), with_for_update=True, populate_existing=True)
+    if cron is None:
+        if row is not None:
+            await session.delete(row)
+            await session.flush()
+        return
+    if row is None:
+        session.add(
+            Schedule(namespace=namespace, key=key, cron=cron, enabled=enabled, next_fire_at=_next_fire(cron, now))
         )
-        .on_conflict_do_update(index_elements=[Schedule.namespace, Schedule.key], set_={"cron": cron})
+        await session.flush()
+        return
+    # A fire already due is kept; any other next fire is recomputed, which also repairs rows whose cron
+    # changed under 1.0 without moving their next fire.
+    if not (row.enabled and row.next_fire_at <= now):
+        row.next_fire_at = _next_fire(cron, now)
+    row.cron, row.enabled = cron, enabled
+    await session.flush()
+
+
+async def list_schedules(session: AsyncSession, namespace: str) -> list[Schedule]:
+    return list(
+        await session.scalars(sa.select(Schedule).where(Schedule.namespace == namespace).order_by(Schedule.key))
     )
+
+
+async def delete_schedule(session: AsyncSession, namespace: str, key: str, *, schema: str) -> Schedule | None:
+    await xact_lock(session, advisory_key(schema, "deploy", namespace, key))
+    row = await session.get(Schedule, (namespace, key), with_for_update=True)
+    if row is not None:
+        await session.delete(row)
+        await session.flush()
+    return row
+
+
+def _next_fire(cron: str, now: datetime) -> datetime:
+    return croniter(cron, now).get_next(datetime)

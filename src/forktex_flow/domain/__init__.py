@@ -49,6 +49,7 @@ from forktex_flow.domain.types import (
     InstanceInfo,
     InstanceStatus,
     InstanceSummary,
+    ScheduleInfo,
 )
 
 __all__ = [
@@ -71,6 +72,7 @@ __all__ = [
     "ProcessModel",
     "ReducerFn",
     "RuntimeConfig",
+    "ScheduleInfo",
     "SequenceFlow",
     "ServiceTask",
     "StartEvent",

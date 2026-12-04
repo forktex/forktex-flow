@@ -65,7 +65,7 @@ src/forktex_flow/
   persist/      ORM models, SQL migrations, definitions / instances / jobs
   read/         WorkflowInstance and InstanceQuery
   runtime/      compiler, registry, engine, worker, driver, ctx
-tests/          domain (no database), persist and engine (real Postgres)
+tests/          domain (no database), persist and engine (real Postgres), contract (the pinned `__all__`)
 ```
 
 Imports run one way: `domain → persist → read → runtime → flow`.

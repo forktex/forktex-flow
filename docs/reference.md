@@ -38,6 +38,7 @@ An element with `resultVariable` stores its output under that name instead.
 | `AdHocDecision`, `Activation` | What an ad-hoc decider returns. |
 | `parse_bpmn` | BPMN 2.0 XML compiled to a `ProcessModel`. |
 | `DefinitionInfo` | One deployed version: `namespace`, `key`, `version`, `checksum`, `model`, `source`. |
+| `ScheduleInfo` | One schedule as stored: `key`, `cron`, `enabled`, `last_fired_at`, `next_fire_at`. |
 | `WorkflowInstance` | An instance snapshot, plus `wait` / `refresh` / `stream` / `events` / `cancel`. |
 | `InstanceInfo`, `ElementRunInfo`, `InstanceEventInfo` | The snapshot and history shapes. |
 | `InstanceStatus`, `ElementStatus`, `TERMINAL_STATUSES` | Status vocabularies; an instance never leaves a terminal status. |
@@ -81,8 +82,9 @@ Nothing connects until something executes.
 | `await flow.close()` | `stop_driver()`, then dispose an owned pool. Every later call raises `FlowClosed`. |
 
 `flow.schema`, `flow.engine` and `flow.transaction()` expose the database for
-your own SQL against the engine's tables. A `transaction()` block commits on
-exit, so calling `commit()` inside it raises.
+your own SQL. Schedules are read and changed through the methods below, never
+by writing the engine's tables. A `transaction()` block commits on exit, so
+calling `commit()` inside it raises.
 
 ### Declaring code workflows
 
@@ -99,8 +101,10 @@ exit, so calling `commit()` inside it raises.
   declares reducers.
 - A scheduled pipeline starts with no variables, so its `state=` must accept
   `{}`; otherwise declaring it raises `BadRequestError`.
-- `enabled=False` declares a schedule disarmed. The flag is read only when the
-  schedule row is first written.
+- `cron=` and `enabled=` are the schedule: every deploy writes both, and
+  dropping `cron=` removes it. Every process declaring the key writes its own
+  declaration, so declare it identically wherever it is declared. Turning it on counts the next fire from now; a
+  changed cron keeps a fire already due. See [Schedules](#schedules).
 - Declarations deploy into `DEFAULT_NAMESPACE` on `init()` or the first
   `start()`. An unchanged one keeps its version.
 - `flow.registered()` lists the declared keys.
@@ -139,6 +143,16 @@ another namespace; deploying any other definition that names it raises
 |---|---|
 | `await flow.deploy(model, *, namespace="default")` | Deploy a `ProcessModel`, its JSON, or BPMN XML. Returns the existing version if the checksum is unchanged, or else the next one. Raises `BadRequestError` listing every reason it cannot run. |
 | `await flow.definition(key, *, namespace="default", version=None)` | That version, or the latest. Raises `NotFoundError`. |
+
+### Schedules
+
+| Call | Does |
+|---|---|
+| `await flow.schedules()` | Every stored schedule as a `ScheduleInfo`, by key. |
+| `await flow.unschedule(key)` | Remove the schedule of a pipeline no code declares any more, returning what it was. Raises `NotFoundError`, or `ConflictError` while this `Flow` declares `key` with a cron. |
+
+Both act on what is stored and deploy nothing. Switching a schedule on or
+off is `enabled=` on its pipeline.
 
 ### Instances
 
@@ -371,8 +385,8 @@ A terminal hook that raises is logged; the instance's outcome is unaffected.
 | Error | Raised when |
 |---|---|
 | `BadRequestError` | A definition, document, cron, condition or config that cannot run; a step or handler of another shape; variables that do not match a pipeline's pydantic state at `start()`. |
-| `NotFoundError` | An undeployed key or version, an unknown instance, or no such user task. |
-| `ConflictError` | Completing a user task that is not waiting. |
+| `NotFoundError` | An undeployed key or version, an unknown instance, no such user task, or unscheduling a key with no schedule. |
+| `ConflictError` | Completing a user task that is not waiting; unscheduling a key this `Flow` declares with a cron. |
 | `AlreadyExistsError` | A key or task type declared twice in one `Flow`, or two steps of one pipeline with one name. |
 | `StateNotSerialisable` | Variables that JSONB cannot hold: at `start()`, or as a failed attempt. |
 | `FlowClosed` | Any call after `close()`. |

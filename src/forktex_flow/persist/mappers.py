@@ -34,11 +34,12 @@ from forktex_flow.domain.types import (
     ElementStatus,
     InstanceInfo,
     InstanceStatus,
+    ScheduleInfo,
     TriggeredBy,
 )
-from forktex_flow.persist.models import Definition, ElementRun, Instance
+from forktex_flow.persist.models import Definition, ElementRun, Instance, Schedule
 
-__all__ = ["to_definition_info", "to_element_info", "to_instance_info"]
+__all__ = ["to_definition_info", "to_element_info", "to_instance_info", "to_schedule_info"]
 
 
 def to_definition_info(row: Definition) -> DefinitionInfo:
@@ -94,4 +95,14 @@ def to_element_info(row: ElementRun) -> ElementRunInfo:
         heartbeat_at=row.heartbeat_at,
         child_instance_id=row.child_instance_id,
         input=row.input,
+    )
+
+
+def to_schedule_info(row: Schedule) -> ScheduleInfo:
+    return ScheduleInfo(
+        key=row.key,
+        cron=row.cron,
+        enabled=row.enabled,
+        last_fired_at=row.last_fired_at,
+        next_fire_at=row.next_fire_at,
     )
